@@ -1,0 +1,75 @@
+Web Scraping
+
+import requests
+from bs4 import BeautifulSoup
+
+def get_html_content(url):
+    response = requests.get(url)
+    if response.status_code != 200:
+        raise Exception(f"Failed to retrieve URL: {url}")
+    return BeautifulSoup(response.content, 'html.parser')
+
+
+
+def extract_title(soup):
+    return soup.find('h1', id='firstHeading').text.strip()
+
+
+
+def extract_text_by_headings(soup):
+    content = soup.find('div', class_='mw-parser-output')
+    text_dict = {}
+    current_heading = 'Introduction'
+    text_dict[current_heading] = []
+
+    for element in content.find_all(['p', 'h2', 'h3']):
+        if element.name in ['h2', 'h3']:
+            # Skip "References", "See also" etc.
+            heading_text = element.get_text().strip()
+            if '[' in heading_text:  # Remove citation markers
+                heading_text = heading_text.split('[')[0].strip()
+            current_heading = heading_text
+            text_dict[current_heading] = []
+        elif element.name == 'p':
+            paragraph = element.get_text().strip()
+            if paragraph:
+                text_dict[current_heading].append(paragraph)
+    return text_dict
+
+
+
+def collect_internal_links(soup):
+    base_url = "https://en.wikipedia.org"
+    links = set()
+    for a_tag in soup.find_all('a', href=True):
+        href = a_tag['href']
+        if href.startswith('/wiki/') and ':' not in href:
+            full_url = base_url + href
+            links.add(full_url)
+    return list(links)
+
+
+
+def scrape_wikipedia_page(url):
+    soup = get_html_content(url)
+    title = extract_title(soup)
+    text_by_headings = extract_text_by_headings(soup)
+    internal_links = collect_internal_links(soup)
+    
+    return {
+        'title': title,
+        'text_by_headings': text_by_headings,
+        'internal_links': internal_links
+    }
+
+
+
+if __name__ == "__main__":
+    url = "https://en.wikipedia.org/wiki/Python_(programming_language)"
+    result = scrape_wikipedia_page(url)
+
+    print("Title:", result['title'])
+    print("\nSections:")
+    for heading, paragraphs in result['text_by_headings'].items():
+        print(f"{heading}: {len(paragraphs)} paragraphs")
+    print("\nNumber of internal links:", len(result['internal_links']))
